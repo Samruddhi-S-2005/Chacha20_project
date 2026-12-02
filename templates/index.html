@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SecureFile - ChaCha20-Poly1305 File Encryption & Decryption</title>
+  <meta name="description" content="Local authenticated file encryption utility using ChaCha20-Poly1305 and PBKDF2-HMAC-SHA256.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <!-- Header / Navigation -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+        <span class="brand-title">SecureFile</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#home" class="nav-link active">Home</a>
+        <a href="#encrypt-section" class="nav-link">Encrypt</a>
+        <a href="#decrypt-section" class="nav-link">Decrypt</a>
+        <a href="#how-it-works" class="nav-link">How It Works</a>
+        <a href="#tech-specs" class="nav-link">Technical Specs</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="main-content" id="home">
+    <div class="hero-section">
+      <h1 class="hero-title">Secure File Encryption</h1>
+      <p class="hero-subtitle">
+        Encrypt and decrypt files locally with authenticated encryption using ChaCha20-Poly1305.
+      </p>
+
+      <!-- Security Notice -->
+      <div class="security-banner">
+        <div class="banner-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <div class="banner-text">
+          <strong>Local Cryptographic Security:</strong> All encryption and decryption operations run locally within your session.
+          Passwords derive ephemeral 256-bit symmetric keys using PBKDF2-HMAC-SHA256 (600,000 iterations) with a unique 16-byte random salt.
+          Passwords and keys are never stored, logged, or transmitted.
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode Selector Tabs -->
+    <div class="tabs-container">
+      <div class="tab-list" role="tablist">
+        <button id="tab-btn-encrypt" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-encrypt">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          Encrypt a File
+        </button>
+        <button id="tab-btn-decrypt" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-decrypt">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+          </svg>
+          Decrypt a File
+        </button>
+      </div>
+    </div>
+
+    <!-- Operation Panels -->
+    <div class="panels-wrapper">
+      <!-- ENCRYPT PANEL -->
+      <section id="panel-encrypt" class="operation-card" role="tabpanel" aria-labelledby="tab-btn-encrypt">
+        <div class="card-header">
+          <h2 class="card-title">ChaCha20-Poly1305 Encryption</h2>
+          <p class="card-desc">Select any document, image, or binary file (up to {{ max_file_size_mb }} MB) to generate an authenticated container.</p>
+        </div>
+
+        <!-- Encrypt Form -->
+        <form id="encrypt-form" class="crypto-form">
+          <input type="hidden" id="encrypt-csrf" name="csrf_token" value="{{ csrf_token }}">
+
+          <!-- Drag and Drop Area -->
+          <div class="drop-zone" id="encrypt-drop-zone" tabindex="0" role="button" aria-label="Upload file to encrypt">
+            <input type="file" id="encrypt-file-input" class="file-input" />
+            <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div class="drop-text">
+              <span class="drop-prompt">Drag & drop your file here, or <span class="browse-link">browse</span></span>
+              <span class="drop-subtext">Max size: {{ max_file_size_mb }} MB. All standard formats supported.</span>
+            </div>
+            <!-- File info preview inside drop zone -->
+            <div class="file-info-badge hidden" id="encrypt-file-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+              <span class="file-name" id="encrypt-file-name">None</span>
+              <span class="file-size" id="encrypt-file-size">(0 KB)</span>
+              <button type="button" class="badge-remove-btn" id="encrypt-remove-file" title="Remove selected file">&times;</button>
+            </div>
+          </div>
+
+          <!-- Password Inputs -->
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="encrypt-password" class="form-label">Encryption Password</label>
+              <div class="input-wrapper">
+                <input type="password" id="encrypt-password" class="form-input" placeholder="Enter a strong password" required autocomplete="new-password">
+                <button type="button" class="password-toggle" id="toggle-encrypt-pass" aria-label="Toggle password visibility">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Password Strength Bar -->
+              <div class="strength-container" id="strength-container">
+                <div class="strength-bar-bg">
+                  <div class="strength-bar-fill" id="strength-meter"></div>
+                </div>
+                <div class="strength-meta">
+                  <span class="strength-label" id="strength-text">Password strength</span>
+                  <span class="strength-hint" id="strength-tip">Enter at least 8 characters</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="encrypt-confirm-password" class="form-label">Confirm Password</label>
+              <div class="input-wrapper">
+                <input type="password" id="encrypt-confirm-password" class="form-input" placeholder="Re-enter password to confirm" required autocomplete="new-password">
+                <button type="button" class="password-toggle" id="toggle-confirm-pass" aria-label="Toggle password visibility">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                </button>
+              </div>
+              <span class="input-feedback" id="confirm-feedback"></span>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="btn-encrypt-submit">
+              <span class="btn-text">Encrypt File</span>
+              <span class="btn-spinner hidden" id="encrypt-spinner"></span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-encrypt-reset">Reset Form</button>
+          </div>
+        </form>
+
+        <!-- Encrypt Alert (Error) -->
+        <div class="alert alert-error hidden" id="encrypt-error-alert" role="alert">
+          <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+          </svg>
+          <span class="alert-message" id="encrypt-error-text"></span>
+        </div>
+
+        <!-- Encrypt Result Card -->
+        <div class="result-card hidden" id="encrypt-result-card">
+          <div class="result-header">
+            <div class="result-status-badge success">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              Encryption Completed Successfully
+            </div>
+          </div>
+          <div class="result-details-grid">
+            <div class="detail-item">
+              <span class="detail-label">Original Filename:</span>
+              <span class="detail-value" id="res-enc-orig-name">-</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Encrypted Container:</span>
+              <span class="detail-value code-font" id="res-enc-file-name">-</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Original Size:</span>
+              <span class="detail-value" id="res-enc-orig-size">-</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Encrypted Size:</span>
+              <span class="detail-value" id="res-enc-enc-size">-</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Cipher:</span>
+              <span class="detail-value" id="res-enc-cipher">ChaCha20-Poly1305 (RFC 8439)</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Key Derivation:</span>
+              <span class="detail-value" id="res-enc-kdf">PBKDF2-HMAC-SHA256 (600,000 rounds)</span>
+            </div>
+          </div>
+          <div class="result-actions">
+            <a href="#" class="btn btn-success" id="btn-download-encrypted" download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Download Encrypted File (.sfe)
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- DECRYPT PANEL -->
+      <section id="panel-decrypt" class="operation-card hidden" role="tabpanel" aria-labelledby="tab-btn-decrypt">
+        <div class="card-header">
+          <h2 class="card-title">ChaCha20-Poly1305 Decryption & Authentication</h2>
+          <p class="card-desc">Upload a previously encrypted <code>.sfe</code> file and provide the matching password to verify authenticity and restore original bytes.</p>
+        </div>
+
+        <!-- Decrypt Form -->
+        <form id="decrypt-form" class="crypto-form">
+          <input type="hidden" id="decrypt-csrf" name="csrf_token" value="{{ csrf_token }}">
+
+          <!-- Drag and Drop Area -->
+          <div class="drop-zone" id="decrypt-drop-zone" tabindex="0" role="button" aria-label="Upload encrypted file to decrypt">
+            <input type="file" id="decrypt-file-input" class="file-input" accept=".sfe" />
+            <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div class="drop-text">
+              <span class="drop-prompt">Drag & drop your <code>.sfe</code> file here, or <span class="browse-link">browse</span></span>
+              <span class="drop-subtext">Must be a valid SecureFile container.</span>
+            </div>
+            <!-- File info preview inside drop zone -->
+            <div class="file-info-badge hidden" id="decrypt-file-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <span class="file-name" id="decrypt-file-name">None</span>
+              <span class="file-size" id="decrypt-file-size">(0 KB)</span>
+              <button type="button" class="badge-remove-btn" id="decrypt-remove-file" title="Remove selected file">&times;</button>
+            </div>
+          </div>
+
+          <!-- Password Input -->
+          <div class="form-grid single-col">
+            <div class="form-group">
+              <label for="decrypt-password" class="form-label">Decryption Password</label>
+              <div class="input-wrapper">
+                <input type="password" id="decrypt-password" class="form-input" placeholder="Enter password used during encryption" required autocomplete="current-password">
+                <button type="button" class="password-toggle" id="toggle-decrypt-pass" aria-label="Toggle password visibility">
+                  <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="btn-decrypt-submit">
+              <span class="btn-text">Decrypt File</span>
+              <span class="btn-spinner hidden" id="decrypt-spinner"></span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-decrypt-reset">Reset Form</button>
+          </div>
+        </form>
+
+        <!-- Decrypt Alert (Error) -->
+        <div class="alert alert-error hidden" id="decrypt-error-alert" role="alert">
+          <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span class="alert-message" id="decrypt-error-text"></span>
+        </div>
+
+        <!-- Decrypt Result Card -->
+        <div class="result-card hidden" id="decrypt-result-card">
+          <div class="result-header">
+            <div class="result-status-badge success">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              Authentication & Decryption Verified
+            </div>
+          </div>
+          <div class="result-details-grid">
+            <div class="detail-item">
+              <span class="detail-label">Recovered Filename:</span>
+              <span class="detail-value code-font" id="res-dec-orig-name">-</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Restored File Size:</span>
+              <span class="detail-value" id="res-dec-size">-</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Cipher Verified:</span>
+              <span class="detail-value">ChaCha20-Poly1305</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Integrity Status:</span>
+              <span class="detail-value integrity-pass">128-bit Poly1305 Tag Validated</span>
+            </div>
+          </div>
+          <div class="result-actions">
+            <a href="#" class="btn btn-success" id="btn-download-decrypted" download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Download Recovered Original File
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- HOW IT WORKS SECTION -->
+    <section class="info-section" id="how-it-works">
+      <div class="section-header">
+        <h2 class="section-title">How It Works</h2>
+        <p class="section-subtitle">Authenticated Encryption with Associated Data (AEAD) Workflow</p>
+      </div>
+
+      <div class="workflow-grid">
+        <div class="workflow-card">
+          <div class="step-badge">1</div>
+          <h3 class="step-title">Key Derivation (PBKDF2)</h3>
+          <p class="step-desc">
+            A unique 16-byte random salt is generated with <code>secrets.token_bytes()</code>.
+            PBKDF2-HMAC-SHA256 performs 600,000 hashing rounds on your password to derive a high-entropy 256-bit symmetric key, neutralizing rainbow tables and brute-force cracking.
+          </p>
+        </div>
+
+        <div class="workflow-card">
+          <div class="step-badge">2</div>
+          <h3 class="step-title">Fresh Nonce Generation</h3>
+          <p class="step-desc">
+            A cryptographically random 12-byte (96-bit) nonce is generated for every encryption operation.
+            ChaCha20 guarantees that a nonce is never repeated under the same key.
+          </p>
+        </div>
+
+        <div class="workflow-card">
+          <div class="step-badge">3</div>
+          <h3 class="step-title">ChaCha20 Stream Encryption</h3>
+          <p class="step-desc">
+            ChaCha20 uses a 256-bit key and 12-byte nonce with 20 quarter-round operations across a 4x4 matrix of 32-bit words, generating a high-speed pseudorandom keystream XORed with the plaintext bytes.
+          </p>
+        </div>
+
+        <div class="workflow-card">
+          <div class="step-badge">4</div>
+          <h3 class="step-title">Poly1305 Authentication</h3>
+          <p class="step-desc">
+            Poly1305 evaluates a 128-bit polynomial authenticator across both the container header (Associated Data) and ciphertext.
+            If a single bit is modified, the authentication tag fails and plaintext is never revealed.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TECHNICAL SPECIFICATIONS SECTION -->
+    <section class="info-section" id="tech-specs">
+      <div class="section-header">
+        <h2 class="section-title">Technical Specifications</h2>
+        <p class="section-subtitle">RFC 8439 Cryptographic Parameters & Binary Container Schema</p>
+      </div>
+
+      <div class="specs-table-wrapper">
+        <table class="specs-table">
+          <thead>
+            <tr>
+              <th>Cryptographic Parameter</th>
+              <th>Specification</th>
+              <th>Standard / Rationale</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Primary Cipher</strong></td>
+              <td>ChaCha20 (20 rounds)</td>
+              <td>RFC 8439; high-performance stream cipher resistant to cache-timing attacks</td>
+            </tr>
+            <tr>
+              <td><strong>Authentication Primitive</strong></td>
+              <td>Poly1305 (128-bit MAC)</td>
+              <td>NIST / RFC 8439; provides information-theoretic integrity against tampering</td>
+            </tr>
+            <tr>
+              <td><strong>Key Size</strong></td>
+              <td>256 bits (32 bytes)</td>
+              <td>Post-quantum and classical brute-force resistance</td>
+            </tr>
+            <tr>
+              <td><strong>Nonce (IV) Size</strong></td>
+              <td>96 bits (12 bytes)</td>
+              <td>RFC 8439 standard nonce generated via OS CSPRNG (<code>secrets</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>Key Derivation Function</strong></td>
+              <td>PBKDF2-HMAC-SHA256</td>
+              <td>NIST SP 800-132 recommendation; 600,000 iterations</td>
+            </tr>
+            <tr>
+              <td><strong>Salt Size</strong></td>
+              <td>128 bits (16 bytes)</td>
+              <td>Unique per file; prevents pre-computed dictionary / rainbow table attacks</td>
+            </tr>
+            <tr>
+              <td><strong>Associated Data (AAD)</strong></td>
+              <td>Full Container Header</td>
+              <td>Binds magic, version, iteration count, salt, and filename to authentication tag</td>
+            </tr>
+            <tr>
+              <td><strong>File Container Extension</strong></td>
+              <td><code>.sfe</code></td>
+              <td>SecureFile Encrypted container binary layout</td>
+            </tr>
+            <tr>
+              <td><strong>Memory Safety</strong></td>
+              <td>Immediate key destruction</td>
+              <td>Derived symmetric key references are explicitly purged from memory after use</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="app-footer">
+    <div class="footer-container">
+      <p>&copy; 2026 SecureFile Project. Educational Cryptography System.</p>
+      <p class="footer-sub">Implemented with Python Flask, ChaCha20-Poly1305, and PBKDF2-HMAC-SHA256.</p>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

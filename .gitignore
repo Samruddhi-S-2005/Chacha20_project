@@ -1,0 +1,39 @@
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Python cache and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Pytest and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Temporary and upload directories
+temp/
+secure_temp/
+*.tmp
+*.temp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# IDE and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Project generated artifacts
+*.sfe
+decrypted_*
+recovered_*
